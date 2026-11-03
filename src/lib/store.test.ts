@@ -159,6 +159,42 @@ describe('the Done list', () => {
     expect(toggled.board.cards[0].listId).toBe(todo);
   });
 
+  it('sends an un-ticked recurring card from Done to Today, falling back to Todo without one', () => {
+    const withToday = run([
+      { kind: 'addList', name: 'Todo' },
+      { kind: 'addList', name: 'Today' },
+      { kind: 'addList', name: 'Done' },
+    ]);
+    const [todo, today] = withToday.board.lists.map((l) => l.id);
+    const recurring = { recurrence: { freq: 'daily', interval: 1 }, dueAt: localMidnight(0) } as const;
+
+    const added = reducer(withToday, { kind: 'addCard', listId: todo, title: 'Water plants' });
+    const id = added.board.cards[0].id;
+    const untickedToday = run(
+      [
+        { kind: 'updateCard', id, patch: recurring },
+        { kind: 'toggleCard', id },
+        { kind: 'toggleCard', id },
+      ],
+      added,
+    );
+    expect(untickedToday.board.cards[0].done).toBe(false);
+    expect(untickedToday.board.cards[0].listId).toBe(today);
+
+    const noToday = board();
+    const addedNoToday = reducer(noToday.state, { kind: 'addCard', listId: noToday.todo, title: 'Water plants' });
+    const idNoToday = addedNoToday.board.cards[0].id;
+    const untickedTodo = run(
+      [
+        { kind: 'updateCard', id: idNoToday, patch: recurring },
+        { kind: 'toggleCard', id: idNoToday },
+        { kind: 'toggleCard', id: idNoToday },
+      ],
+      addedNoToday,
+    );
+    expect(untickedTodo.board.cards[0].listId).toBe(noToday.todo);
+  });
+
   it('marks a card done when dragged into Done, and not done when dragged out', () => {
     const { state, todo, doing, done } = board();
     const added = reducer(state, { kind: 'addCard', listId: todo, title: 'Buy milk' });
@@ -198,6 +234,31 @@ describe('the Done list', () => {
     expect(rolled.board.cards[0].listId).toBe(todo);
     expect(rolled.board.cards[0].done).toBe(false);
     expect(rolled.board.cards[0].completions).toHaveLength(1);
+  });
+
+  it('returns a recurring card to Today when its next period starts and a Today list exists', () => {
+    const state = run([
+      { kind: 'addList', name: 'Todo' },
+      { kind: 'addList', name: 'Today' },
+      { kind: 'addList', name: 'Done' },
+    ]);
+    const [todo, today] = state.board.lists.map((l) => l.id);
+    const added = reducer(state, { kind: 'addCard', listId: todo, title: 'Water plants' });
+    const id = added.board.cards[0].id;
+    const rolled = run(
+      [
+        {
+          kind: 'updateCard',
+          id,
+          patch: { recurrence: { freq: 'daily', interval: 1 }, dueAt: localMidnight(-1) },
+        },
+        { kind: 'toggleCard', id },
+        { kind: 'rollForward' },
+      ],
+      added,
+    );
+    expect(rolled.board.cards[0].done).toBe(false);
+    expect(rolled.board.cards[0].listId).toBe(today);
   });
 
   it('keeps a recurring card in Done until its period is over', () => {

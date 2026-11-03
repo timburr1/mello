@@ -155,6 +155,12 @@ export function findTodoList(board: Board): BoardList | null {
   return visibleLists(board).find((l) => l.id !== done?.id) ?? null;
 }
 
+/** Where an un-done recurring card goes back to: Today, or Todo when there is no Today list. */
+function findReturnList(board: Board, recurring: boolean): BoardList | null {
+  const today = recurring ? listNamed(board, ['today']) : null;
+  return today ?? findTodoList(board);
+}
+
 /**
  * Sets `done`, recording or withdrawing a completion for recurring cards.
  * Un-ticking withdraws the completion it recorded, otherwise a mis-tap would
@@ -304,12 +310,12 @@ export function reducer(state: BoardState, action: Action): BoardState {
 
     case 'toggleCard': {
       // Ticking files the card into Done; un-ticking a card in Done sends it
-      // back to Todo, so finished work never lingers in the working lists.
+      // back to Todo (Today for a recurring card), so finished work never
+      // lingers in the working lists.
       const doneList = findDoneList(state.board);
-      const todoList = findTodoList(state.board);
       return patchCard(state, action.id, (card, now) => {
         const next = withDone(card, !card.done, now);
-        const dest = next.done ? doneList : card.listId === doneList?.id ? todoList : null;
+        const dest = next.done ? doneList : card.listId === doneList?.id ? findReturnList(state.board, card.recurrence !== null) : null;
         if (!dest || dest.id === card.listId) return next;
         const position = placementIn(state.board, card.id, dest, doneList);
         return { ...next, listId: dest.id, position };
@@ -356,20 +362,20 @@ export function reducer(state: BoardState, action: Action): BoardState {
     case 'rollForward': {
       const { cards: rolled, changed } = rollBoardForward(state.board.cards, new Date());
       if (changed.length === 0) return state;
-      // A recurring card sitting in Done comes back to Todo when its next
+      // A recurring card sitting in Done comes back to Today when its next
       // period starts. Appended one after another so several returning at
       // once keep distinct positions.
       const doneList = findDoneList(state.board);
-      const todoList = findTodoList(state.board);
+      const returnList = findReturnList(state.board, true);
       let cards = rolled;
-      if (doneList && todoList) {
+      if (doneList && returnList) {
         const returning = new Set(changed);
-        let tail = endPosition(visibleCards(state.board, todoList.id).map((c) => c.position));
+        let tail = endPosition(visibleCards(state.board, returnList.id).map((c) => c.position));
         cards = rolled.map((card) => {
           if (!returning.has(card.id) || card.listId !== doneList.id) return card;
           const position = tail;
           tail = positionBetween(tail, null);
-          return { ...card, listId: todoList.id, position };
+          return { ...card, listId: returnList.id, position };
         });
       }
       return {
