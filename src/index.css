@@ -19,6 +19,13 @@
   --color-overdue: #c6452c;
   --color-streak: #b4690e;
 
+  /* Tailwind's default type scale times 1.25. Line heights are unitless ratios, so they scale along. */
+  --text-xs: 0.9375rem;
+  --text-sm: 1.09375rem;
+  --text-base: 1.25rem;
+  --text-lg: 1.40625rem;
+  --text-xl: 1.5625rem;
+
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
 }
